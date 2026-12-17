@@ -115,9 +115,10 @@ green, magenta, cyan) mixed the same way over a `#111111` background.
 
 ## Limits
 
-- On a blank line the bands are real inserted text, so the cursor there sits
+- On an empty line the bands are real inserted text, so the cursor there sits
   just after them rather than at column 0. Typing still goes to the right
-  place.
+  place. A line of spaces only (what `o` leaves under indented text) is drawn
+  over its own spaces instead, so the cursor stays where the text will go.
 - Tab-indented lines get no bands.
 - Files over `#:max-lines` are left alone; edits redraw the whole document
   (debounced), which is fine at that size.

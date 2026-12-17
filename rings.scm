@@ -144,19 +144,20 @@
 
 ;;;; reading the document
 
-;; (indent . kind) for a line: kind is 'blank, 'tab (leading tab: skipped)
-;; or 'text; indent counts leading spaces.
+;; (indent . kind) for a line: kind is 'blank (empty), 'space (spaces only,
+;; what opening a line under indented text leaves), 'tab (leading tab:
+;; skipped) or 'text; indent counts leading spaces.
 (define (line-info rope i)
   (let ([s (text.rope->string (text.rope->line rope i))])
     (let loop ([j 0])
       (cond
-        [(>= j (string-length s)) (cons j 'blank)]
+        [(>= j (string-length s)) (cons j (if (> j 0) 'space 'blank))]
         [else
          (let ([c (string-ref s j)])
            (cond
              [(equal? c #\space) (loop (+ j 1))]
              [(equal? c #\tab) (cons j 'tab)]
-             [(or (equal? c #\newline) (equal? c #\return)) (cons j 'blank)]
+             [(or (equal? c #\newline) (equal? c #\return)) (cons j (if (> j 0) 'space 'blank))]
              [else (cons j 'text)]))]))))
 
 (define (gcd2 a b) (if (= b 0) a (gcd2 b (modulo a b))))
@@ -173,7 +174,7 @@
       [(> g 8) 8]
       [else g])))
 
-;; Depth (in levels) of every line; a blank line takes the smaller depth of
+;; Depth (in levels) of every line; an empty line takes the smaller depth of
 ;; the text lines around it, so a band runs through it only when it
 ;; continues on both sides.
 (define (depths info-v width)
@@ -195,9 +196,15 @@
           (list->vector acc)
           (loop (- i 1)
                 (cons (or (own i)
-                          (if (equal? (cdr (vector-ref info-v i)) 'blank)
-                              (min (vector-ref above i) (vector-ref below i))
-                              0))
+                          (let ([kind (cdr (vector-ref info-v i))])
+                            (cond
+                              [(equal? kind 'blank) (min (vector-ref above i) (vector-ref below i))]
+                              ;; spaces only: as deep as its spaces reach, within the deeper
+                              ;; neighbour, so the bands of the line above carry onto it
+                              [(equal? kind 'space)
+                               (min (quotient (car (vector-ref info-v i)) width)
+                                    (max (vector-ref above i) (vector-ref below i)))]
+                              [else 0])))
                       acc))))))
 
 ;;;; drawing
@@ -225,7 +232,7 @@
                [d (vector-ref depth-v i)]
                [start (text.rope-line->char rope i)])
           (cond
-            [(equal? kind 'text)
+            [(or (equal? kind 'text) (equal? kind 'space)) ; real spaces to draw over
              (let add ([k *skip*] [guides guides] [bands bands])
                (if (>= k d)
                    (loop (+ i 1) guides bands blanks)
@@ -313,7 +320,7 @@
                           (if (< i from)
                               acc
                               (loop (- i 1)
-                                    (if (equal? (kind i) 'text)
+                                    (if (or (equal? (kind i) 'text) (equal? (kind i) 'space))
                                         (cons (+ (text.rope-line->char rope i) (* guide width)) acc)
                                         acc))))])
         (set-overlays! (active-scope guide) *char* positions)
